@@ -3,6 +3,27 @@
 {% block title %}Clients - Printing ERP{% endblock %}
 
 {% block content %}
+<style>
+    .client-typeahead-hint {
+        position: fixed;
+        left: 50%;
+        bottom: 18px;
+        transform: translateX(-50%);
+        background: #0d6efd;
+        color: #fff;
+        padding: 8px 18px;
+        border-radius: 20px;
+        font-size: 14px;
+        font-weight: 600;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, .25);
+        z-index: 1080;
+        max-width: 90vw;
+        text-align: center;
+    }
+    .client-typeahead-hint.no-match {
+        background: #dc3545;
+    }
+</style>
 <div class="row mb-4">
     <div class="col">
         <h2>Clients</h2>
@@ -20,17 +41,8 @@
             <a href="{% url 'client_list' %}?status=all{% if search_query %}&q={{ search_query|urlencode }}{% endif %}{% if active_tab != 'clients' %}&tab={{ active_tab }}&month={{ selected_month }}{% endif %}" class="btn {% if status_filter == 'all' %}btn-primary{% else %}btn-outline-primary{% endif %}">All Clients</a>
         </div>
     </div>
-    <div class="col-md">
-        <form method="get" class="d-flex justify-content-md-end gap-2" role="search">
-            <input type="hidden" name="status" value="{{ status_filter }}">
-            <input type="hidden" name="tab" value="{{ active_tab }}">
-            {% if active_tab != 'clients' %}<input type="hidden" name="month" value="{{ selected_month }}">{% endif %}
-            <input type="search" name="q" value="{{ search_query }}" class="form-control form-control-sm" placeholder="Search by name, company or mobile" style="max-width: 300px;" aria-label="Search clients">
-            <button type="submit" class="btn btn-sm btn-primary">Search</button>
-            {% if search_query %}
-            <a href="{% url 'client_list' %}?status={{ status_filter }}{% if active_tab != 'clients' %}&tab={{ active_tab }}&month={{ selected_month }}{% endif %}" class="btn btn-sm btn-outline-secondary">Clear</a>
-            {% endif %}
-        </form>
+    <div class="col-md text-md-end text-muted small">
+        Start typing a client name to filter the list…
     </div>
 </div>
 
@@ -269,5 +281,84 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 });
 {% endif %}
+</script>
+
+<div id="client-typeahead-hint" class="client-typeahead-hint" style="display:none;"></div>
+
+<script>
+/* Type-anywhere client filter: start typing anywhere on the page to filter
+   clients by name across all tabs. Backspace erases one character, Esc clears. */
+(function () {
+    var query = '';
+    var hint = document.getElementById('client-typeahead-hint');
+
+    function dataRows(root) {
+        var out = [];
+        (root || document).querySelectorAll('table tbody tr').forEach(function (tr) {
+            var td = tr.querySelector('td');
+            if (!td || td.hasAttribute('colspan')) { return; }
+            out.push(tr);
+        });
+        return out;
+    }
+
+    function activePane() {
+        return document.querySelector('.tab-content > .tab-pane.active');
+    }
+
+    function apply() {
+        var q = query.trim().toLowerCase();
+
+        dataRows(document).forEach(function (tr) {
+            var name = (tr.querySelector('td').textContent || '').toLowerCase();
+            tr.style.display = (q && name.indexOf(q) === -1) ? 'none' : '';
+        });
+
+        if (!q) {
+            hint.style.display = 'none';
+            return;
+        }
+
+        var rows = dataRows(activePane() || document);
+        var shown = rows.filter(function (tr) { return tr.style.display !== 'none'; }).length;
+
+        hint.style.display = 'block';
+        hint.className = 'client-typeahead-hint' + (shown ? '' : ' no-match');
+        hint.textContent = 'Filtering by name: "' + query + '"  •  ' + shown + ' of ' + rows.length +
+            '  (Backspace = erase, Esc = clear)';
+    }
+
+    document.addEventListener('keydown', function (e) {
+        var t = e.target;
+        var tag = (t && t.tagName || '').toLowerCase();
+        if (t && (t.isContentEditable || tag === 'input' || tag === 'textarea' || tag === 'select')) { return; }
+        if (e.ctrlKey || e.altKey || e.metaKey) { return; }
+
+        if (e.key === 'Backspace') {
+            if (!query) { return; }
+            e.preventDefault();
+            query = query.slice(0, -1);
+            apply();
+            return;
+        }
+        if (e.key === 'Escape') {
+            if (!query) { return; }
+            query = '';
+            apply();
+            return;
+        }
+        if (e.key && e.key.length === 1 && /[A-Za-z0-9 ]/.test(e.key)) {
+            e.preventDefault();
+            query += e.key;
+            apply();
+        }
+    });
+
+    document.querySelectorAll('[data-bs-toggle="tab"]').forEach(function (el) {
+        el.addEventListener('shown.bs.tab', function () {
+            if (query) { apply(); }
+        });
+    });
+})();
 </script>
 {% endblock %}
